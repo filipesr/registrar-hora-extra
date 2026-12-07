@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OvertimeEntry } from "@/types/overtime";
-import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, windowOf, type MonthSettings } from "./horas";
+import { chartRangeOf, computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, windowOf, type MonthSettings } from "./horas";
 
 // Invented data only. November 2026: Mon 02, Tue 03, Wed 04, Thu 19, Fri 27, Sat 21/28, Sun 29.
 const P = "2026-11";
@@ -127,5 +127,13 @@ describe("computeMonth (mesma regra da folha)", () => {
       expect(col(r, "2026-10-21").worked).toEqual([[480, 1020]]);
       expect(r.totals.extra).toBe(3);
     });
+  });
+
+  it("chartRangeOf: the previous month's days only when it has entries in the window", () => {
+    const win = { from: "2026-11-15", to: "2026-12-31", period: "2026-12" };
+    expect(chartRangeOf([e("2026-12-02", "17:00", "18:00")], win)).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(chartRangeOf([e("2026-11-10", "17:00", "18:00")], win)).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(chartRangeOf([e("2026-11-20", "17:00", "18:00")], win)).toEqual({ from: "2026-11-15", to: "2026-12-31" });
+    expect(chartRangeOf([], win)).toEqual({ from: "2026-12-01", to: "2026-12-31" });
   });
 });

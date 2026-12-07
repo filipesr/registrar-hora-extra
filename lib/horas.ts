@@ -235,3 +235,10 @@ export function dayOvertimeWith(entries: OvertimeEntry[], extraEntry: OvertimeEn
   return computeMonth([...entries, extraEntry], schedule, month, period, gapDecisions).days.get(extraEntry.date)?.extra ?? 0;
 }
 
+
+/** Days of the chart: the window, but from the 1st of the reference month when the previous month has no entry in it. */
+export function chartRangeOf(entries: Pick<OvertimeEntry, "date">[], win: { from: string; to: string; period: string }): { from: string; to: string } {
+  const monthStart = `${win.period}-01`;
+  const previous = entries.some((e) => e.date >= win.from && e.date < monthStart);
+  return { from: previous ? win.from : monthStart, to: win.to };
+}

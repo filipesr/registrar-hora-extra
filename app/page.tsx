@@ -10,7 +10,7 @@ import { OvertimeData, OvertimeEntry, FormData } from '@/types/overtime';
 import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
 import { SettingsModal } from '@/components/SettingsModal';
 import { MonthChart } from '@/components/MonthChart';
-import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, windowOf, type GapDecisions, type MonthSettings, type Schedule } from '@/lib/horas';
+import { chartRangeOf, computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, windowOf, type GapDecisions, type MonthSettings, type Schedule } from '@/lib/horas';
 import { browserStorage, loadGaps, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from '@/lib/configuracoes';
 
 
@@ -115,7 +115,7 @@ function HomeContent() {
     const others = otherMonths(list);
     return { holidays: [...monthSettings.holidays, ...others.holidays], shifts: [...monthSettings.shifts, ...others.shifts] };
   };
-  const month = useMemo(() => computeMonth(entries, schedule, settingsFor(entries), period, gapDecisions, win), [entries, schedule, monthSettings, period, gapDecisions, win.from, win.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  const month = useMemo(() => computeMonth(entries, schedule, settingsFor(entries), period, gapDecisions, chartRangeOf(entries, win)), [entries, schedule, monthSettings, period, gapDecisions, win.from, win.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const dayOvertime = (entry: OvertimeEntry) => dayOvertimeWith(entries, entry, schedule, settingsFor([...entries, entry]), gapDecisions);
 
   const overtimeData: OvertimeData = {
