@@ -17,15 +17,20 @@ import { OvertimeEntry } from '@/types/overtime';
 import { OvertimeItem } from './OvertimeItem';
 import { List, Trash2 } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import type { GapChoice, MonthResult } from '@/lib/horas';
 import { sortEntriesChronologically } from '@/utils/calculations';
 
 interface OvertimeListProps {
   entries: OvertimeEntry[];
   onRemove: (id: string) => void;
   onClearAll: () => void;
+  /** HE and AN of each entry by the payroll's rules. */
+  byEntry?: MonthResult['byEntry'];
+  gaps?: GapChoice[];
+  onGapChange?: (key: string, decision: GapChoice['decision']) => void;
 }
 
-export function OvertimeList({ entries, onRemove, onClearAll }: OvertimeListProps) {
+export function OvertimeList({ entries, onRemove, onClearAll, byEntry, gaps, onGapChange }: OvertimeListProps) {
   const { t } = useLanguage();
   const sortedEntries = sortEntriesChronologically(entries);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -63,16 +68,25 @@ export function OvertimeList({ entries, onRemove, onClearAll }: OvertimeListProp
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="hidden md:grid grid-cols-10 gap-4 pb-2 border-b font-medium text-sm text-muted-foreground">
+            <div className="hidden md:grid grid-cols-12 gap-4 pb-2 border-b font-medium text-sm text-muted-foreground">
               <div className='col-span-2'>{t('date')}</div>
               <div>{t('entry')}</div>
               <div>{t('exit')}</div>
               <div>{t('extras')}</div>
+              <div title={t('colExtraTitle')}>{t('colExtra')}</div>
+              <div title={t('colNightTitle')}>{t('colNight')}</div>
               <div className='col-span-4'>{t('task')}</div>
               <div className="text-right">{t('actions')}</div>
             </div>
             {sortedEntries.map((entry) => (
-              <OvertimeItem key={entry.id} entry={entry} onRemove={onRemove} />
+              <OvertimeItem
+                key={entry.id}
+                entry={entry}
+                onRemove={onRemove}
+                hours={byEntry?.get(entry.id)}
+                gap={gaps?.find((g) => g.entryId === entry.id)}
+                onGapChange={onGapChange}
+              />
             ))}
           </div>
         )}

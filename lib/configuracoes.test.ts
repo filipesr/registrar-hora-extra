@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCHEDULE } from "./horas";
-import { loadMonth, loadMonths, loadSchedule, saveMonth, saveSchedule } from "./configuracoes";
+import { loadGaps, loadMonth, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from "./configuracoes";
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -43,5 +43,15 @@ describe("configurações no navegador", () => {
     saveMonth(s, "2026-10", { holidays: ["2026-10-12"], shifts: [] });
     saveMonth(s, "2026-11", { holidays: [], shifts: [{ date: "2026-11-19", start: "07:00", end: "19:00" }] });
     expect(loadMonths(s, ["2026-10", "2026-11", "2026-12"])).toEqual({ holidays: ["2026-10-12"], shifts: [{ date: "2026-11-19", start: "07:00", end: "19:00" }] });
+  });
+
+  it("gap decisions: round trip, invalid values dropped, blocked storage tolerated", () => {
+    const s = memory();
+    expect(loadGaps(s)).toEqual({});
+    saveGaps(s, { "a>b": "new_shift", "c>d": "pause" });
+    expect(loadGaps(s)).toEqual({ "a>b": "new_shift", "c>d": "pause" });
+    s.setItem("overtime_gaps", JSON.stringify({ "a>b": "x", "c>d": "pause" }));
+    expect(loadGaps(s)).toEqual({ "c>d": "pause" });
+    expect(loadGaps(broken)).toEqual({});
   });
 });

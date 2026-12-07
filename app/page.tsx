@@ -10,8 +10,8 @@ import { OvertimeData, OvertimeEntry, FormData } from '@/types/overtime';
 import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
 import { SettingsModal } from '@/components/SettingsModal';
 import { MonthChart } from '@/components/MonthChart';
-import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, type MonthSettings, type Schedule } from '@/lib/horas';
-import { loadMonth, loadMonths, loadSchedule, saveMonth, saveSchedule } from '@/lib/configuracoes';
+import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, type GapDecisions, type MonthSettings, type Schedule } from '@/lib/horas';
+import { loadGaps, loadMonth, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from '@/lib/configuracoes';
 
 /** Month of the entries (earliest), or the current month without entries. */
 function periodOf(entries: OvertimeEntry[]): string {
@@ -88,9 +88,17 @@ function HomeContent() {
   const [schedule, setSchedule] = useState<Schedule>(DEFAULT_SCHEDULE);
   const [monthSettings, setMonthSettings] = useState<MonthSettings>({ holidays: [], shifts: [] });
   const period = periodOf(entries);
+  // "Pausa ou nova jornada?" answers (2–8 h intervals between entries).
+  const [gapDecisions, setGapDecisions] = useState<GapDecisions>({});
   useEffect(() => {
     setSchedule(loadSchedule(localStorage));
+    setGapDecisions(loadGaps(localStorage));
   }, []);
+  const handleGapChange = (key: string, decision: 'pause' | 'new_shift') => {
+    const next = { ...gapDecisions, [key]: decision };
+    setGapDecisions(next);
+    saveGaps(localStorage, next);
+  };
   useEffect(() => {
     setMonthSettings(loadMonth(localStorage, period));
   }, [period]);
@@ -106,8 +114,8 @@ function HomeContent() {
     const others = otherMonths(list);
     return { holidays: [...monthSettings.holidays, ...others.holidays], shifts: [...monthSettings.shifts, ...others.shifts] };
   };
-  const month = useMemo(() => computeMonth(entries, schedule, settingsFor(entries), period), [entries, schedule, monthSettings, period]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dayOvertime = (entry: OvertimeEntry) => dayOvertimeWith(entries, entry, schedule, settingsFor([...entries, entry]));
+  const month = useMemo(() => computeMonth(entries, schedule, settingsFor(entries), period, gapDecisions), [entries, schedule, monthSettings, period, gapDecisions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dayOvertime = (entry: OvertimeEntry) => dayOvertimeWith(entries, entry, schedule, settingsFor([...entries, entry]), gapDecisions);
 
   const overtimeData: OvertimeData = {
     ...formData,
@@ -128,7 +136,14 @@ function HomeContent() {
 
       <Summary entries={entries} totals={month.totals} />
 
-      <OvertimeList entries={entries} onRemove={handleRemoveEntry} onClearAll={handleClearAll} />
+      <OvertimeList
+        entries={entries}
+        onRemove={handleRemoveEntry}
+        onClearAll={handleClearAll}
+        byEntry={month.byEntry}
+        gaps={month.gaps}
+        onGapChange={handleGapChange}
+      />
 
       <MonthChart chart={month.chart} />
 

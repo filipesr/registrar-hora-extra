@@ -76,4 +76,37 @@ describe("computeMonth (mesma regra da folha)", () => {
     const r = run([bad, e("2026-11-04", "17:00", "20:00")]);
     expect(day(r, "2026-11-04").extra).toBe(3);
   });
+
+  it("HE and AN per entry add up to the totals (the table columns)", () => {
+    const a = e("2026-11-03", "08:00", "20:00");
+    const b = e("2026-11-04", "18:00", "23:00");
+    const c = e("2026-11-05", "13:00", "22:00");
+    const r = run([a, b, c]);
+    expect(r.byEntry.get(a.id)).toEqual({ extra: 3, night: 0 });
+    expect(r.byEntry.get(b.id)).toEqual({ extra: 5, night: 3 });
+    expect(r.byEntry.get(c.id)).toEqual({ extra: 0, night: 2 });
+    expect(r.totals.extra).toBe(8);
+    expect(r.totals.night).toBe(5);
+  });
+
+  describe("pauses between entries", () => {
+    it("up to 2 h: pause in the same jornada (08–12 + 13–20 = 3 h extra), no question", () => {
+      const r = run([e("2026-11-03", "08:00", "12:00"), e("2026-11-03", "13:00", "20:00")]);
+      expect(r.totals.extra).toBe(3);
+      expect(r.gaps).toEqual([]);
+    });
+    it("between 2 h and 8 h: a question, pause by default, new jornada when chosen", () => {
+      const first = e("2026-11-03", "08:00", "12:00");
+      const second = e("2026-11-03", "16:00", "22:00");
+      const r = run([first, second]);
+      expect(r.gaps).toEqual([{ key: expect.any(String), entryId: second.id, hours: 4, decision: "pause" }]);
+      // Pause: one jornada from 08:00 with 9 h -> 08–17 normal (4 h worked + gap), extra from 17:00 = 5 h.
+      expect(r.totals.extra).toBe(5);
+      const asNew = computeMonth([first, second], DEFAULT_SCHEDULE, none, P, { [r.gaps[0].key]: "new_shift" });
+      expect(asNew.gaps[0].decision).toBe("new_shift");
+      // New jornada: 16:00 starts inside the schedule (late start): window 16–01, no extra; night 2 h either way.
+      expect(asNew.totals.extra).toBe(0);
+      expect(asNew.totals.night).toBe(2);
+    });
+  });
 });

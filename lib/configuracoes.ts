@@ -2,7 +2,7 @@
  * The employee's schedule and the month settings, kept in this browser only. Reads fall back to the
  * defaults on missing, invalid or blocked storage; writes never throw.
  */
-import { DEFAULT_SCHEDULE, type MonthSettings, type Schedule, type WorkTime } from "./horas";
+import { DEFAULT_SCHEDULE, type GapDecisions, type MonthSettings, type Schedule, type WorkTime } from "./horas";
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -58,4 +58,17 @@ export function saveMonth(storage: StorageLike, period: string, month: MonthSett
 export function loadMonths(storage: StorageLike, periods: string[]): MonthSettings {
   const all = [...new Set(periods)].map((p) => loadMonth(storage, p));
   return { holidays: all.flatMap((m) => m.holidays), shifts: all.flatMap((m) => m.shifts) };
+}
+
+const GAPS_KEY = "overtime_gaps";
+
+/** The employee's answers to "pausa ou nova jornada?" (by gap key). */
+export function loadGaps(storage: StorageLike): GapDecisions {
+  const v = read(storage, GAPS_KEY);
+  if (!v || typeof v !== "object") return {};
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((kv): kv is [string, "pause" | "new_shift"] => kv[1] === "pause" || kv[1] === "new_shift"));
+}
+
+export function saveGaps(storage: StorageLike, gaps: GapDecisions): void {
+  write(storage, GAPS_KEY, gaps);
 }

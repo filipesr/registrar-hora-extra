@@ -45,9 +45,24 @@ export interface ChartColumn {
   night: [number, number][];
 }
 
+/** A 2–8 h interval between two entries: pause in the same jornada, or a new jornada (the employee chooses). */
+export interface GapChoice {
+  /** Key of the decision (`gapDecisions`). */
+  key: string;
+  /** The entry after the interval (where the question is shown). */
+  entryId: string;
+  hours: number;
+  decision: "pause" | "new_shift";
+}
+
+export type GapDecisions = Record<string, "pause" | "new_shift">;
+
 export interface MonthResult {
   /** Hours. `registered` = sum of the entries as typed. */
   totals: { registered: number; extra: number; night: number };
+  /** Overtime and night hours of each entry (the table's HE and AN columns); they add up to the totals. */
+  byEntry: Map<string, { extra: number; night: number }>;
+  gaps: GapChoice[];
   /** Hours by the date the jornada started. */
   days: Map<string, { extra: number; night: number }>;
   chart: { startHour: number; endHour: number; columns: ChartColumn[] };
@@ -72,7 +87,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const validEntry = (x: OvertimeEntry) =>
   /^\d{4}-\d{2}-\d{2}$/.test(x.date) && !Number.isNaN(new Date(`${x.date}T00:00:00`).getTime()) && TIME.test(x.startTime) && TIME.test(x.endTime);
 
-export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month: MonthSettings, period: string): MonthResult {
+export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month: MonthSettings, period: string, gapDecisions: GapDecisions = {}): MonthResult {
   const file: OvertimeFile = {
     fileName: "registro",
     name: "",
@@ -92,7 +107,7 @@ export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month
   const holidays: Holiday[] = month.holidays.map((date) => ({ date, name: "" }));
   const holidayDates = month.holidays;
   const days = dayPlansRange(from, to, toBase(DEFAULT_SCHEDULE), shiftEntries, holidays, "eu", toBase(schedule));
-  const res = resolveEmployee({ period, records, days, gapDecisions: {}, partOfDay: [], holidayDates });
+  const res = resolveEmployee({ period, records, days, gapDecisions, partOfDay: [], holidayDates });
   let segments = null;
   try {
     segments = explainOvertimeFiles([{ fileName: "registro", entries: res.entries }], { regime: "Paraguay", salary: 1, currency: "PYG", holidays: holidayDates, mode: "overtime_only" }).segments;
@@ -100,6 +115,31 @@ export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month
     // Unreadable entries: worked time only (no overtime/night) — the form validates the times.
   }
   const iv = attendanceIntervals({ period, res, segments, night: NIGHT, holidayDates });
+
+  const byEntry = new Map<string, { extra: number; night: number }>();
+  for (const seg of segments ?? []) {
+    if (seg.duplicate) continue;
+    const t = byEntry.get(seg.entryId) ?? { extra: 0, night: 0 };
+    byEntry.set(seg.entryId, { extra: t.extra + seg.overtimeHours, night: t.night + seg.nightHours });
+  }
+  for (const [id, t] of byEntry) byEntry.set(id, { extra: round2(t.extra), night: round2(t.night) });
+
+  // Intervals the rules cannot classify alone (2–8 h): the default comes from the resolution.
+  const recs = res.groups.flatMap((g) => g.records);
+  const groupOf = new Map(res.groups.flatMap((g, i) => g.records.map((r) => [r.id, i] as const)));
+  const gaps: GapChoice[] = res.doubts
+    .filter((d) => d.kind === "gap" && d.gapKey)
+    .map((d) => {
+      const [prevId, nextId] = d.gapKey!.split(">");
+      const prev = recs.find((r) => r.id === prevId)!;
+      const next = recs.find((r) => r.id === nextId)!;
+      return {
+        key: d.gapKey!,
+        entryId: next.sourceId,
+        hours: round2((next.start.getTime() - prev.end.getTime()) / 3_600_000),
+        decision: groupOf.get(prevId) === groupOf.get(nextId) ? "pause" : "new_shift",
+      };
+    });
 
   const daysOut = new Map<string, { extra: number; night: number }>();
   let extra = 0;
@@ -146,14 +186,16 @@ export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month
 
   return {
     totals: { registered: round2(file.entries.reduce((s, x) => s + x.hours, 0)), extra: round2(extra / 60), night: round2(night / 60) },
+    byEntry,
+    gaps,
     days: daysOut,
     chart: { startHour, endHour, columns },
   };
 }
 
 /** Overtime hours of the day `date` would have with `extraEntry` added (the form's > 4 h warning). */
-export function dayOvertimeWith(entries: OvertimeEntry[], extraEntry: OvertimeEntry, schedule: Schedule, month: MonthSettings): number {
+export function dayOvertimeWith(entries: OvertimeEntry[], extraEntry: OvertimeEntry, schedule: Schedule, month: MonthSettings, gapDecisions: GapDecisions = {}): number {
   const period = extraEntry.date.slice(0, 7);
-  return computeMonth([...entries, extraEntry], schedule, month, period).days.get(extraEntry.date)?.extra ?? 0;
+  return computeMonth([...entries, extraEntry], schedule, month, period, gapDecisions).days.get(extraEntry.date)?.extra ?? 0;
 }
 
