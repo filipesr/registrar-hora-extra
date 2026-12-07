@@ -12,8 +12,8 @@ import type { MonthSettings, Schedule, WorkTime } from '@/lib/horas';
 interface SettingsModalProps {
   schedule: Schedule;
   month: MonthSettings;
-  /** 'YYYY-MM' of the month being registered. */
-  period: string;
+  /** Days the employee reports ('YYYY-MM-DD'). */
+  range: { from: string; to: string };
   onSave: (schedule: Schedule, month: MonthSettings) => void;
 }
 
@@ -32,7 +32,7 @@ function TimePair({ value, onChange, disabled = false, label, entryLabel, exitLa
 }
 
 /** Gear button + modal: the employee's schedule and the month's holidays and other shifts. */
-export function SettingsModal({ schedule, month, period, onSave }: SettingsModalProps) {
+export function SettingsModal({ schedule, month, range, onSave }: SettingsModalProps) {
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [weekday, setWeekday] = useState(schedule.weekday);
@@ -53,8 +53,13 @@ export function SettingsModal({ schedule, month, period, onSave }: SettingsModal
     setError('');
   }, [open, schedule, month]);
 
-  const [y, m] = period.split('-').map(Number);
-  const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${period}-${String(i + 1).padStart(2, '0')}`);
+  const days: string[] = [];
+  const [fy, fm, fd] = range.from.split('-').map(Number);
+  for (let d = new Date(fy, fm - 1, fd); ; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (iso > range.to) break;
+    days.push(iso);
+  }
   const shiftOf = (date: string) => shifts.find((s) => s.date === date);
   const setShift = (date: string, next: WorkTime | null) =>
     setShifts((list) => [...list.filter((s) => s.date !== date), ...(next ? [{ date, ...next }] : [])].sort((a, b) => a.date.localeCompare(b.date)));
@@ -100,7 +105,9 @@ export function SettingsModal({ schedule, month, period, onSave }: SettingsModal
         </section>
 
         <section className="space-y-2">
-          <h3 className="font-semibold">{t('monthDays')}</h3>
+          <h3 className="font-semibold">
+            {t('monthDays')} ({range.from.slice(8)}/{range.from.slice(5, 7)} – {range.to.slice(8)}/{range.to.slice(5, 7)})
+          </h3>
           <p className="text-sm text-muted-foreground">{t('monthDaysHelp')}</p>
           <div className="max-h-80 overflow-y-auto rounded border">
             <table className="w-full text-sm">

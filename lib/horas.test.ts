@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OvertimeEntry } from "@/types/overtime";
-import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, type MonthSettings } from "./horas";
+import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, windowOf, type MonthSettings } from "./horas";
 
 // Invented data only. November 2026: Mon 02, Tue 03, Wed 04, Thu 19, Fri 27, Sat 21/28, Sun 29.
 const P = "2026-11";
@@ -107,6 +107,22 @@ describe("computeMonth (mesma regra da folha)", () => {
       // New jornada: 16:00 starts inside the schedule (late start): window 16–01, no extra; night 2 h either way.
       expect(asNew.totals.extra).toBe(0);
       expect(asNew.totals.night).toBe(2);
+    });
+  });
+
+  describe("window: 15th of the previous month to the end of the reference month", () => {
+    it("reference = month of the latest entry, or today's month without entries", () => {
+      expect(windowOf([e("2026-10-20", "17:00", "18:00"), e("2026-11-03", "17:00", "18:00")], new Date(2026, 0, 5))).toEqual({ from: "2026-10-15", to: "2026-11-30", period: "2026-11" });
+      expect(windowOf([], new Date(2026, 0, 5))).toEqual({ from: "2025-12-15", to: "2026-01-31", period: "2026-01" });
+    });
+    it("the chart covers the window, with the presumed schedule on both months' days", () => {
+      const r = computeMonth([e("2026-10-20", "17:00", "20:00")], DEFAULT_SCHEDULE, none, "2026-11", {}, { from: "2026-10-15", to: "2026-11-30" });
+      expect(r.chart.columns[0].date).toBe("2026-10-15");
+      expect(r.chart.columns.at(-1)!.date).toBe("2026-11-30");
+      expect(r.chart.columns).toHaveLength(17 + 30);
+      expect(col(r, "2026-10-20").worked).toEqual([[480, 1020], [1020, 1200]]);
+      expect(col(r, "2026-10-21").worked).toEqual([[480, 1020]]);
+      expect(r.totals.extra).toBe(3);
     });
   });
 });

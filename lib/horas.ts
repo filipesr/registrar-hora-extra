@@ -83,11 +83,37 @@ const lastDay = (period: string) => {
   return new Date(y, m, 0).getDate();
 };
 const round2 = (h: number) => Math.round(h * 100) / 100;
+const parseDay = (date: string) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const toDate = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/**
+ * The period the employee reports (overtime is sent until the 20th and paid the next month): from the
+ * 15th of the previous month to the end of the reference month — the month of the latest entry, or
+ * `today`'s month without entries. `period` = the reference month.
+ */
+export function windowOf(entries: Pick<OvertimeEntry, "date">[], today: Date = new Date()): { from: string; to: string; period: string } {
+  const latest = entries.map((e) => e.date).sort().at(-1);
+  const ref = latest ? parseDay(latest) : today;
+  const period = `${ref.getFullYear()}-${pad2(ref.getMonth() + 1)}`;
+  const from = toDate(new Date(ref.getFullYear(), ref.getMonth() - 1, 15));
+  return { from, to: `${period}-${pad2(lastDay(period))}`, period };
+}
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const validEntry = (x: OvertimeEntry) =>
   /^\d{4}-\d{2}-\d{2}$/.test(x.date) && !Number.isNaN(new Date(`${x.date}T00:00:00`).getTime()) && TIME.test(x.startTime) && TIME.test(x.endTime);
 
-export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month: MonthSettings, period: string, gapDecisions: GapDecisions = {}): MonthResult {
+export function computeMonth(
+  entries: OvertimeEntry[],
+  schedule: Schedule,
+  month: MonthSettings,
+  period: string,
+  gapDecisions: GapDecisions = {},
+  /** Days shown in the chart ('YYYY-MM-DD'); default: the calendar month of `period`. */
+  window: { from: string; to: string } = { from: `${period}-01`, to: `${period}-${pad2(lastDay(period))}` },
+): MonthResult {
   const file: OvertimeFile = {
     fileName: "registro",
     name: "",
@@ -96,7 +122,9 @@ export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month
     entries: entries.filter(validEntry).map((x) => ({ id: x.id, date: x.date, startTime: x.startTime, endTime: x.endTime, hours: span({ start: x.startTime, end: x.endTime }), description: x.description })),
   };
   const records = effectiveRecords([file], undefined);
-  const { from, to } = planRange(period, records);
+  const range = planRange(period, records);
+  const from = range.from < window.from ? range.from : window.from;
+  const to = range.to > window.to ? range.to : window.to;
   // As payroll: the company schedule is the base and the employee's own is the personal one (a shift on
   // a Saturday the employee does not usually work still takes the company Saturday hours).
   const toBase = (sch: Schedule): BaseSchedule => ({
@@ -152,20 +180,27 @@ export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month
   }
 
   const plans = new Map(days.map((d) => [d.date, d]));
+  // The presumed jornada is limited to one month per run (as in payroll): one run per month of the window.
+  const presumedRuns = new Map<string, ReturnType<typeof attendanceIntervals>>([[period, iv]]);
+  const presumedOf = (date: string) => {
+    const p = date.slice(0, 7);
+    let run = presumedRuns.get(p);
+    if (!run) presumedRuns.set(p, (run = attendanceIntervals({ period: p, res, segments, night: NIGHT, holidayDates })));
+    return run.byDate.get(date)?.presumed ?? [];
+  };
   const columns: ChartColumn[] = [];
-  for (let d = 1; d <= lastDay(period); d++) {
-    const date = `${period}-${pad2(d)}`;
-    const [y, m] = period.split("-").map(Number);
-    const day0 = new Date(y, m - 1, d).getTime();
+  for (let day = parseDay(window.from); toDate(day) <= window.to; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
+    const date = toDate(day);
+    const day0 = day.getTime();
     const rel = (ivs: Iv[]) => ivs.map(([a, b]): [number, number] => [Math.round((a - day0) / 60_000), Math.round((b - day0) / 60_000)]).sort((p, q) => p[0] - q[0]);
     const di = iv.byDate.get(date);
     const kind = plans.get(date)?.kind;
-    const weekday = new Date(y, m - 1, d).getDay();
+    const weekday = day.getDay();
     columns.push({
       date,
       weekday,
       free: kind === "sunday" || kind === "holiday" || kind === "off" || (!kind && weekday === 0),
-      worked: rel([...(di?.presumed ?? []), ...(di?.worked ?? [])]),
+      worked: rel([...presumedOf(date), ...(di?.worked ?? [])]),
       extra: rel(di?.extra ?? []),
       night: rel(di?.night ?? []),
     });

@@ -20,6 +20,21 @@ function slice(ranges: Range[], from: number): { top: number; size: number }[] {
 
 const hh = (h: number) => String(h % 24).padStart(2, '0');
 
+/** Consecutive columns of the same month, with the month's name (the period spans two months). */
+function monthSpans(columns: { date: string }[], language: string): { key: string; label: string; span: number }[] {
+  const out: { key: string; label: string; span: number }[] = [];
+  for (const c of columns) {
+    const key = c.date.slice(0, 7);
+    const last = out[out.length - 1];
+    if (last?.key === key) last.span++;
+    else {
+      const [y, m] = key.split('-').map(Number);
+      out.push({ key, span: 1, label: new Date(y, m - 1, 1).toLocaleDateString(language === 'es' ? 'es-PY' : 'pt-BR', { month: 'long', year: 'numeric' }) });
+    }
+  }
+  return out;
+}
+
 /**
  * The month by hour, same visual code as the payroll's attendance sheet: days in columns, hours top to
  * bottom; gray = worked (registered or schedule considered fulfilled), orange bar (left) = overtime,
@@ -37,6 +52,14 @@ export function MonthChart({ chart }: { chart: MonthResult['chart'] }) {
         <div className="overflow-x-auto">
           <table className="border-collapse text-[11px]" role="img" aria-label={t('monthChart')}>
             <thead>
+              <tr>
+                <th />
+                {monthSpans(chart.columns, language).map((m) => (
+                  <th key={m.key} colSpan={m.span} className="border-l border-gray-300 px-1 text-left font-semibold capitalize">
+                    {m.label}
+                  </th>
+                ))}
+              </tr>
               <tr>
                 <th />
                 {chart.columns.map((c) => (

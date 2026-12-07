@@ -10,15 +10,9 @@ import { OvertimeData, OvertimeEntry, FormData } from '@/types/overtime';
 import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
 import { SettingsModal } from '@/components/SettingsModal';
 import { MonthChart } from '@/components/MonthChart';
-import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, type GapDecisions, type MonthSettings, type Schedule } from '@/lib/horas';
-import { browserStorage, loadGaps, loadMonth, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from '@/lib/configuracoes';
+import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, windowOf, type GapDecisions, type MonthSettings, type Schedule } from '@/lib/horas';
+import { browserStorage, loadGaps, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from '@/lib/configuracoes';
 
-/** Month of the entries (earliest), or the current month without entries. */
-function periodOf(entries: OvertimeEntry[]): string {
-  if (entries.length) return [...entries].map((e) => e.date).sort()[0].slice(0, 7);
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
 
 function HomeContent() {
   const { t } = useLanguage();
@@ -87,7 +81,10 @@ function HomeContent() {
   // The employee's schedule and the month settings (this browser only).
   const [schedule, setSchedule] = useState<Schedule>(DEFAULT_SCHEDULE);
   const [monthSettings, setMonthSettings] = useState<MonthSettings>({ holidays: [], shifts: [] });
-  const period = periodOf(entries);
+  // The reported period: 15th of the previous month to the end of the reference month.
+  const win = windowOf(entries);
+  const period = win.period;
+  const windowMonths = [win.from.slice(0, 7), period];
   // "Pausa ou nova jornada?" answers (2–8 h intervals between entries).
   const [gapDecisions, setGapDecisions] = useState<GapDecisions>({});
   useEffect(() => {
@@ -100,22 +97,25 @@ function HomeContent() {
     saveGaps(localStorage, next);
   };
   useEffect(() => {
-    setMonthSettings(loadMonth(localStorage, period));
-  }, [period]);
+    setMonthSettings(loadMonths(localStorage, windowMonths));
+  }, [period]); // eslint-disable-line react-hooks/exhaustive-deps
   const handleSaveSettings = (nextSchedule: Schedule, nextMonth: MonthSettings) => {
     setSchedule(nextSchedule);
     setMonthSettings(nextMonth);
     saveSchedule(localStorage, nextSchedule);
-    saveMonth(localStorage, period, nextMonth);
+    // Each day is saved in its own month.
+    for (const m of windowMonths) {
+      saveMonth(localStorage, m, { holidays: nextMonth.holidays.filter((d) => d.startsWith(`${m}-`)), shifts: nextMonth.shifts.filter((x) => x.date.startsWith(`${m}-`)) });
+    }
   };
-  // Entries can touch other months: their saved settings apply too (the modal edits `period`'s month).
+  // Entries can touch months outside the window: their saved settings apply too (the modal edits the window).
   // Runs during render (also in the server prerender): browserStorage() is empty there.
-  const otherMonths = (list: OvertimeEntry[]) => loadMonths(browserStorage(), list.map((e) => e.date.slice(0, 7)).filter((p) => p !== period));
+  const otherMonths = (list: OvertimeEntry[]) => loadMonths(browserStorage(), list.map((e) => e.date.slice(0, 7)).filter((p) => !windowMonths.includes(p)));
   const settingsFor = (list: OvertimeEntry[]): MonthSettings => {
     const others = otherMonths(list);
     return { holidays: [...monthSettings.holidays, ...others.holidays], shifts: [...monthSettings.shifts, ...others.shifts] };
   };
-  const month = useMemo(() => computeMonth(entries, schedule, settingsFor(entries), period, gapDecisions), [entries, schedule, monthSettings, period, gapDecisions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const month = useMemo(() => computeMonth(entries, schedule, settingsFor(entries), period, gapDecisions, win), [entries, schedule, monthSettings, period, gapDecisions, win.from, win.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const dayOvertime = (entry: OvertimeEntry) => dayOvertimeWith(entries, entry, schedule, settingsFor([...entries, entry]), gapDecisions);
 
   const overtimeData: OvertimeData = {
@@ -130,7 +130,7 @@ function HomeContent() {
       <Header
         formData={formData}
         onChange={setFormData}
-        settings={<SettingsModal schedule={schedule} month={monthSettings} period={period} onSave={handleSaveSettings} />}
+        settings={<SettingsModal schedule={schedule} month={monthSettings} range={win} onSave={handleSaveSettings} />}
       />
 
       <OvertimeForm onAdd={handleAddEntry} existingDates={existingDates} dayOvertime={dayOvertime} />
