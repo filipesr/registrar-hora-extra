@@ -53,3 +53,9 @@ export function loadMonth(storage: StorageLike, period: string): MonthSettings {
 export function saveMonth(storage: StorageLike, period: string, month: MonthSettings): void {
   write(storage, monthKey(period), month);
 }
+
+/** Settings of several months merged (entries can touch more than one month). */
+export function loadMonths(storage: StorageLike, periods: string[]): MonthSettings {
+  const all = [...new Set(periods)].map((p) => loadMonth(storage, p));
+  return { holidays: all.flatMap((m) => m.holidays), shifts: all.flatMap((m) => m.shifts) };
+}

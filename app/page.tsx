@@ -11,7 +11,7 @@ import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
 import { SettingsModal } from '@/components/SettingsModal';
 import { MonthChart } from '@/components/MonthChart';
 import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, type MonthSettings, type Schedule } from '@/lib/horas';
-import { loadMonth, loadSchedule, saveMonth, saveSchedule } from '@/lib/configuracoes';
+import { loadMonth, loadMonths, loadSchedule, saveMonth, saveSchedule } from '@/lib/configuracoes';
 
 /** Month of the entries (earliest), or the current month without entries. */
 function periodOf(entries: OvertimeEntry[]): string {
@@ -100,9 +100,14 @@ function HomeContent() {
     saveSchedule(localStorage, nextSchedule);
     saveMonth(localStorage, period, nextMonth);
   };
-  const month = useMemo(() => computeMonth(entries, schedule, monthSettings, period), [entries, schedule, monthSettings, period]);
-  const dayOvertime = (entry: OvertimeEntry) =>
-    dayOvertimeWith(entries, entry, schedule, entry.date.startsWith(`${period}-`) ? monthSettings : loadMonth(localStorage, entry.date.slice(0, 7)));
+  // Entries can touch other months: their saved settings apply too (the modal edits `period`'s month).
+  const otherMonths = (list: OvertimeEntry[]) => loadMonths(localStorage, list.map((e) => e.date.slice(0, 7)).filter((p) => p !== period));
+  const settingsFor = (list: OvertimeEntry[]): MonthSettings => {
+    const others = otherMonths(list);
+    return { holidays: [...monthSettings.holidays, ...others.holidays], shifts: [...monthSettings.shifts, ...others.shifts] };
+  };
+  const month = useMemo(() => computeMonth(entries, schedule, settingsFor(entries), period), [entries, schedule, monthSettings, period]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dayOvertime = (entry: OvertimeEntry) => dayOvertimeWith(entries, entry, schedule, settingsFor([...entries, entry]));
 
   const overtimeData: OvertimeData = {
     ...formData,

@@ -68,24 +68,30 @@ const lastDay = (period: string) => {
   return new Date(y, m, 0).getDate();
 };
 const round2 = (h: number) => Math.round(h * 100) / 100;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const validEntry = (x: OvertimeEntry) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(x.date) && !Number.isNaN(new Date(`${x.date}T00:00:00`).getTime()) && TIME.test(x.startTime) && TIME.test(x.endTime);
 
 export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month: MonthSettings, period: string): MonthResult {
   const file: OvertimeFile = {
     fileName: "registro",
     name: "",
     cpf: "",
-    entries: entries.map((x) => ({ id: x.id, date: x.date, startTime: x.startTime, endTime: x.endTime, hours: span({ start: x.startTime, end: x.endTime }), description: x.description })),
+    // A malformed stored entry (old or edited storage) is left out instead of breaking the page.
+    entries: entries.filter(validEntry).map((x) => ({ id: x.id, date: x.date, startTime: x.startTime, endTime: x.endTime, hours: span({ start: x.startTime, end: x.endTime }), description: x.description })),
   };
   const records = effectiveRecords([file], undefined);
   const { from, to } = planRange(period, records);
-  const base: BaseSchedule = {
-    weekday: { ...schedule.weekday, hours: span(schedule.weekday) },
-    saturday: schedule.saturday ? { ...schedule.saturday, hours: span(schedule.saturday) } : { start: "", end: "", hours: 0 },
-  };
+  // As payroll: the company schedule is the base and the employee's own is the personal one (a shift on
+  // a Saturday the employee does not usually work still takes the company Saturday hours).
+  const toBase = (sch: Schedule): BaseSchedule => ({
+    weekday: { ...sch.weekday, hours: span(sch.weekday) },
+    saturday: sch.saturday ? { ...sch.saturday, hours: span(sch.saturday) } : { start: "", end: "", hours: 0 },
+  });
   const shiftEntries: ScheduleEntry[] = month.shifts.map((s) => ({ employeeId: "eu", date: s.date, kind: "shift", start: s.start, end: s.end }));
   const holidays: Holiday[] = month.holidays.map((date) => ({ date, name: "" }));
   const holidayDates = month.holidays;
-  const days = dayPlansRange(from, to, base, shiftEntries, holidays, "eu");
+  const days = dayPlansRange(from, to, toBase(DEFAULT_SCHEDULE), shiftEntries, holidays, "eu", toBase(schedule));
   const res = resolveEmployee({ period, records, days, gapDecisions: {}, partOfDay: [], holidayDates });
   let segments = null;
   try {

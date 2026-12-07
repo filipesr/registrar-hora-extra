@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCHEDULE } from "./horas";
-import { loadMonth, loadSchedule, saveMonth, saveSchedule } from "./configuracoes";
+import { loadMonth, loadMonths, loadSchedule, saveMonth, saveSchedule } from "./configuracoes";
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -36,5 +36,12 @@ describe("configurações no navegador", () => {
     const s = memory();
     s.setItem("overtime_month_2026-11", JSON.stringify({ holidays: ["2026-11-11", "x", "2026-12-01"], shifts: [{ date: "2026-11-19", start: "7", end: "19:00" }, { date: "2026-11-20", start: "07:00", end: "19:00" }] }));
     expect(loadMonth(s, "2026-11")).toEqual({ holidays: ["2026-11-11"], shifts: [{ date: "2026-11-20", start: "07:00", end: "19:00" }] });
+  });
+
+  it("loadMonths merges the settings of every month the entries touch", () => {
+    const s = memory();
+    saveMonth(s, "2026-10", { holidays: ["2026-10-12"], shifts: [] });
+    saveMonth(s, "2026-11", { holidays: [], shifts: [{ date: "2026-11-19", start: "07:00", end: "19:00" }] });
+    expect(loadMonths(s, ["2026-10", "2026-11", "2026-12"])).toEqual({ holidays: ["2026-10-12"], shifts: [{ date: "2026-11-19", start: "07:00", end: "19:00" }] });
   });
 });

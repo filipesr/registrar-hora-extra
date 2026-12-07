@@ -65,4 +65,15 @@ describe("computeMonth (mesma regra da folha)", () => {
     expect(dayOvertimeWith([morning], e("2026-11-03", "13:00", "21:00"), DEFAULT_SCHEDULE, none)).toBe(4);
     expect(dayOvertimeWith([], e("2026-11-04", "17:00", "22:00"), DEFAULT_SCHEDULE, none)).toBe(5);
   });
+
+  it("no Saturdays + a Saturday shift: the company Saturday hours apply (as payroll)", () => {
+    const noSat = { ...DEFAULT_SCHEDULE, saturday: null };
+    const r = computeMonth([e("2026-11-21", "07:00", "19:00")], noSat, { holidays: [], shifts: [{ date: "2026-11-21", start: "07:00", end: "19:00" }] }, P);
+    expect(day(r, "2026-11-21").extra).toBe(5);
+  });
+  it("a malformed stored entry is ignored instead of breaking the month", () => {
+    const bad = { id: "x", date: "2026-11-3", startTime: "8h", endTime: "", hours: 0, description: "" } as OvertimeEntry;
+    const r = run([bad, e("2026-11-04", "17:00", "20:00")]);
+    expect(day(r, "2026-11-04").extra).toBe(3);
+  });
 });
