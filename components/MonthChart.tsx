@@ -7,18 +7,20 @@ import type { MonthResult } from '@/lib/horas';
 
 type Range = [number, number];
 
-/** Parts of `ranges` inside the hour starting at `from` (minutes), as % of the hour. */
-function slice(ranges: Range[], from: number): { top: number; size: number }[] {
-  const out: { top: number; size: number }[] = [];
+/** Parts of `ranges` inside the hour starting at `from` (minutes), as % of the hour from the cell's bottom (time goes up). */
+function slice(ranges: Range[], from: number): { bottom: number; size: number }[] {
+  const out: { bottom: number; size: number }[] = [];
   for (const [a, b] of ranges) {
     const f = Math.max(a, from);
     const t = Math.min(b, from + 60);
-    if (t > f) out.push({ top: ((f - from) / 60) * 100, size: ((t - f) / 60) * 100 });
+    if (t > f) out.push({ bottom: ((f - from) / 60) * 100, size: ((t - f) / 60) * 100 });
   }
   return out;
 }
 
 const hh = (h: number) => String(h % 24).padStart(2, '0');
+
+const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Consecutive columns of the same month, with the month's name (the period spans two months). */
 function monthSpans(columns: { date: string }[], language: string): { key: string; label: string; span: number }[] {
@@ -29,20 +31,21 @@ function monthSpans(columns: { date: string }[], language: string): { key: strin
     if (last?.key === key) last.span++;
     else {
       const [y, m] = key.split('-').map(Number);
-      out.push({ key, span: 1, label: new Date(y, m - 1, 1).toLocaleDateString(language === 'es' ? 'es-PY' : 'pt-BR', { month: 'long', year: 'numeric' }) });
+      out.push({ key, span: 1, label: capitalize(new Date(y, m - 1, 1).toLocaleDateString(language === 'es' ? 'es-PY' : 'pt-BR', { month: 'long', year: 'numeric' })) });
     }
   }
   return out;
 }
 
 /**
- * The month by hour, same visual code as the payroll's attendance sheet: days in columns, hours top to
- * bottom; gray = worked (registered or schedule considered fulfilled), orange bar (left) = overtime,
+ * The period by hour, same visual code as the payroll's attendance sheet: days in columns, hours from
+ * the bottom row up; gray = worked (registered or schedule considered fulfilled), orange bar (left) = overtime,
  * blue bar (right) = night. The axis runs from the schedule start, widened to the month's entries.
  */
 export function MonthChart({ chart }: { chart: MonthResult['chart'] }) {
   const { t, language } = useLanguage();
-  const hours = Array.from({ length: Math.max(0, chart.endHour - chart.startHour) }, (_, i) => chart.startHour + i);
+  // Latest hour on top, earliest on the bottom row.
+  const hours = Array.from({ length: Math.max(0, chart.endHour - chart.startHour) }, (_, i) => chart.endHour - 1 - i);
   return (
     <Card className="mb-6">
       <CardHeader>
@@ -55,7 +58,7 @@ export function MonthChart({ chart }: { chart: MonthResult['chart'] }) {
               <tr>
                 <th />
                 {monthSpans(chart.columns, language).map((m) => (
-                  <th key={m.key} colSpan={m.span} className="border-l border-gray-300 px-1 text-left font-semibold capitalize">
+                  <th key={m.key} colSpan={m.span} className="border-l border-gray-300 px-1 text-left font-semibold">
                     {m.label}
                   </th>
                 ))}
@@ -79,13 +82,13 @@ export function MonthChart({ chart }: { chart: MonthResult['chart'] }) {
                     {chart.columns.map((c) => (
                       <td key={c.date} className={`relative h-4 w-6 min-w-6 border border-gray-200 p-0 ${c.free ? 'bg-gray-50' : ''}`}>
                         {slice(c.worked, from).map((p, i) => (
-                          <i key={`w${i}`} className="absolute inset-x-0 block bg-[#cfcfcf]" style={{ top: `${p.top}%`, height: `${p.size}%` }} />
+                          <i key={`w${i}`} className="absolute inset-x-0 block bg-[#cfcfcf]" style={{ bottom: `${p.bottom}%`, height: `${p.size}%` }} />
                         ))}
                         {slice(c.extra, from).map((p, i) => (
-                          <i key={`e${i}`} className="absolute left-0 block w-[40%] bg-[#f28c28]" style={{ top: `${p.top}%`, height: `${p.size}%` }} />
+                          <i key={`e${i}`} className="absolute left-0 block w-[40%] bg-[#f28c28]" style={{ bottom: `${p.bottom}%`, height: `${p.size}%` }} />
                         ))}
                         {slice(c.night, from).map((p, i) => (
-                          <i key={`n${i}`} className="absolute right-0 block w-[40%] bg-[#2563eb]" style={{ top: `${p.top}%`, height: `${p.size}%` }} />
+                          <i key={`n${i}`} className="absolute right-0 block w-[40%] bg-[#2563eb]" style={{ bottom: `${p.bottom}%`, height: `${p.size}%` }} />
                         ))}
                       </td>
                     ))}
