@@ -11,7 +11,7 @@ Sistema web para registro e controle de horas extras mensais, desenvolvido com N
 - ✅ Horas extras e horas noturnas (20h–6h) calculadas pela mesma regra da folha de pagamento (Paraguai), a partir do seu horário
 - ✅ Colunas HE e AN em cada registro (somam o resumo). Registros lineares; intervalo de até 2h entre registros é pausa, de 8h ou mais é nova jornada, e entre 2h e 8h o app pergunta na própria linha
 - ✅ Configurações (engrenagem): seu horário, feriados e dias com escala diferente do período (dia 15 do mês anterior ao fim do mês atual) — salvos só no navegador
-- ✅ Gráfico do período por hora (cinza = trabalhado, laranja = hora extra, azul = noturno)
+- ✅ Gráfico do período por hora (cinza = trabalhado, laranja = hora extra, azul = noturno; hora menor embaixo) — opcional, ativado em "Mostrar gráfico do período" nas configurações
 - ✅ Alerta quando as horas extras calculadas do dia passam de 4h
 - ✅ Confirmação antes de remover registros
 - ✅ Resumo com total de horas e média por dia

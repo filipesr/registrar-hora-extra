@@ -81,3 +81,26 @@ mesmo padrão da planilla de asistencia.
 ## Deixado para quem implementa
 
 Nomes de componentes, tamanhos, textos finos das traduções.
+
+## Ajustes depois da primeira versão (2026-12-07)
+
+- **Colunas HE e AN por registro** na tabela (somam o resumo); a coluna "Horas" mostra a duração do
+  registro, calculada da entrada e saída.
+- **Registro só de HE ou do expediente inteiro:** segue a regra da folha pelo horário de início;
+  registro que começa dentro do horário conta como **atraso** (decisão do usuário).
+- **Registros lineares e pausas, sem configuração:** intervalo de até 2 h entre registros = pausa
+  (mesma jornada); 8 h ou mais = nova jornada; entre 2 h e 8 h o app pergunta na própria linha
+  ("pausa ou nova jornada?", padrão pausa), resposta guardada no navegador (`overtime_gaps`). Só vale
+  no app — na folha, o RH decide na Conferência.
+- **Sem sábado + escala num sábado:** como na folha, o horário da empresa é a base e o do colaborador o
+  pessoal (a escala usa as 7 h do sábado da empresa).
+- **Registros em mais de um mês:** usam as configurações salvas de cada mês; registro malformado no
+  navegador é ignorado.
+- **Período:** do dia 15 do mês anterior ao fim do **mês atual** (um registro com data num mês
+  posterior leva o período adiante). Modal e gráfico cobrem o período; cada dia é salvo no seu mês.
+  O gráfico só mostra os dias do mês anterior quando há registro neles.
+- **Gráfico:** hora menor na linha de baixo (o preenchimento cresce de baixo para cima), nome dos meses
+  no topo; **escondido por padrão**, com a opção "Mostrar gráfico do período" no modal de
+  configurações (lembrada no navegador, `overtime_show_chart`).
+- **Build na Vercel:** nada lê o `localStorage` durante a renderização (`browserStorage()` devolve um
+  armazenamento vazio na pré-renderização do servidor).
