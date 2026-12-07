@@ -14,7 +14,9 @@ interface SettingsModalProps {
   month: MonthSettings;
   /** Days the employee reports ('YYYY-MM-DD'). */
   range: { from: string; to: string };
-  onSave: (schedule: Schedule, month: MonthSettings) => void;
+  /** Show the period chart below the entries (off by default). */
+  showChart: boolean;
+  onSave: (schedule: Schedule, month: MonthSettings, showChart: boolean) => void;
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -32,7 +34,7 @@ function TimePair({ value, onChange, disabled = false, label, entryLabel, exitLa
 }
 
 /** Gear button + modal: the employee's schedule and the month's holidays and other shifts. */
-export function SettingsModal({ schedule, month, range, onSave }: SettingsModalProps) {
+export function SettingsModal({ schedule, month, range, showChart, onSave }: SettingsModalProps) {
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [weekday, setWeekday] = useState(schedule.weekday);
@@ -41,6 +43,7 @@ export function SettingsModal({ schedule, month, range, onSave }: SettingsModalP
   const [holidays, setHolidays] = useState<string[]>(month.holidays);
   const [shifts, setShifts] = useState(month.shifts);
   const [error, setError] = useState('');
+  const [chartOn, setChartOn] = useState(showChart);
 
   // Each opening starts from the saved values.
   useEffect(() => {
@@ -50,8 +53,9 @@ export function SettingsModal({ schedule, month, range, onSave }: SettingsModalP
     setNoSaturday(schedule.saturday === null);
     setHolidays(month.holidays);
     setShifts(month.shifts);
+    setChartOn(showChart);
     setError('');
-  }, [open, schedule, month]);
+  }, [open, schedule, month, showChart]);
 
   const days: string[] = [];
   const [fy, fm, fd] = range.from.split('-').map(Number);
@@ -70,7 +74,7 @@ export function SettingsModal({ schedule, month, range, onSave }: SettingsModalP
       setError(t('invalidSchedule'));
       return;
     }
-    onSave({ weekday, saturday: noSaturday ? null : saturday }, { holidays, shifts });
+    onSave({ weekday, saturday: noSaturday ? null : saturday }, { holidays, shifts }, chartOn);
     setOpen(false);
   };
 
@@ -137,6 +141,10 @@ export function SettingsModal({ schedule, month, range, onSave }: SettingsModalP
             </table>
           </div>
         </section>
+
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={chartOn} onChange={(e) => setChartOn(e.target.checked)} /> {t('showChart')}
+        </label>
 
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2">

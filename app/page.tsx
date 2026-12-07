@@ -85,6 +85,20 @@ function HomeContent() {
   const win = windowOf(entries);
   const period = win.period;
   const windowMonths = [win.from.slice(0, 7), period];
+  // The period chart is off until the employee turns it on (remembered in this browser).
+  const [showChart, setShowChart] = useState(false);
+  useEffect(() => {
+    setShowChart(browserStorage().getItem('overtime_show_chart') === 'true');
+  }, []);
+  const handleShowChart = (on: boolean) => {
+    setShowChart(on);
+    try {
+      browserStorage().setItem('overtime_show_chart', String(on));
+    } catch {
+      // Blocked storage: the choice lasts until the page closes.
+    }
+  };
+
   // "Pausa ou nova jornada?" answers (2–8 h intervals between entries).
   const [gapDecisions, setGapDecisions] = useState<GapDecisions>({});
   useEffect(() => {
@@ -99,7 +113,8 @@ function HomeContent() {
   useEffect(() => {
     setMonthSettings(loadMonths(localStorage, windowMonths));
   }, [period]); // eslint-disable-line react-hooks/exhaustive-deps
-  const handleSaveSettings = (nextSchedule: Schedule, nextMonth: MonthSettings) => {
+  const handleSaveSettings = (nextSchedule: Schedule, nextMonth: MonthSettings, nextShowChart: boolean) => {
+    handleShowChart(nextShowChart);
     setSchedule(nextSchedule);
     setMonthSettings(nextMonth);
     saveSchedule(localStorage, nextSchedule);
@@ -130,7 +145,7 @@ function HomeContent() {
       <Header
         formData={formData}
         onChange={setFormData}
-        settings={<SettingsModal schedule={schedule} month={monthSettings} range={win} onSave={handleSaveSettings} />}
+        settings={<SettingsModal schedule={schedule} month={monthSettings} range={win} showChart={showChart} onSave={handleSaveSettings} />}
       />
 
       <OvertimeForm onAdd={handleAddEntry} existingDates={existingDates} dayOvertime={dayOvertime} />
@@ -146,7 +161,7 @@ function HomeContent() {
         onGapChange={handleGapChange}
       />
 
-      <MonthChart chart={month.chart} />
+      {showChart && <MonthChart chart={month.chart} />}
 
       <FileActions data={overtimeData} />
 
