@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -11,9 +12,11 @@ import { HelpModal } from '@/components/HelpModal';
 interface HeaderProps {
   formData: FormData;
   onChange: (data: FormData) => void;
+  /** Settings button (schedule and month days). */
+  settings?: ReactNode;
 }
 
-export function Header({ formData, onChange }: HeaderProps) {
+export function Header({ formData, onChange, settings }: HeaderProps) {
   const { language, setLanguage, t } = useLanguage();
 
   return (
@@ -36,6 +39,7 @@ export function Header({ formData, onChange }: HeaderProps) {
                 <SelectItem value="es">Español</SelectItem>
               </SelectContent>
             </Select>
+            {settings}
             <HelpModal />
           </div>
         </div>

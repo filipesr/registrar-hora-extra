@@ -2,17 +2,25 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { OvertimeEntry } from '@/types/overtime';
-import { calculateTotalHours, formatHours } from '@/utils/calculations';
+import { formatHours } from '@/utils/calculations';
 import { Clock } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import type { MonthResult } from '@/lib/horas';
 
 interface SummaryProps {
   entries: OvertimeEntry[];
+  /** Totals by the payroll's rules (lib/horas). */
+  totals: MonthResult['totals'];
 }
 
-export function Summary({ entries }: SummaryProps) {
+export function Summary({ entries, totals }: SummaryProps) {
   const { t } = useLanguage();
-  const totalHours = calculateTotalHours(entries);
+  const cards: [string, string][] = [
+    [t('totalRecords'), String(entries.length)],
+    [t('registeredHours'), formatHours(totals.registered)],
+    [t('overtimeByRule'), formatHours(totals.extra)],
+    [t('nightHours'), formatHours(totals.night)],
+  ];
 
   return (
     <Card className="mb-6 bg-gradient-to-br from-primary/10 to-primary/5 border-primary/20">
@@ -23,22 +31,16 @@ export function Summary({ entries }: SummaryProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="text-center p-4 bg-background rounded-lg">
-            <div className="text-sm text-muted-foreground mb-1">{t('totalRecords')}</div>
-            <div className="text-3xl font-bold text-primary">{entries.length}</div>
-          </div>
-          <div className="text-center p-4 bg-background rounded-lg">
-            <div className="text-sm text-muted-foreground mb-1">{t('totalOvertime')}</div>
-            <div className="text-3xl font-bold text-primary">{formatHours(totalHours)}</div>
-          </div>
-          <div className="text-center p-4 bg-background rounded-lg">
-            <div className="text-sm text-muted-foreground mb-1">{t('averagePerDay')}</div>
-            <div className="text-3xl font-bold text-primary">
-              {entries.length > 0 ? formatHours(totalHours / entries.length) : '00:00'}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {cards.map(([label, value]) => (
+            <div key={label} className="text-center p-4 bg-background rounded-lg">
+              <div className="text-sm text-muted-foreground mb-1">{label}</div>
+              <div className="text-3xl font-bold text-primary">{value}</div>
             </div>
-          </div>
+          ))}
         </div>
+        <p className="mt-4 text-sm text-muted-foreground">{t('rulesNote')}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{t('rulesText')}</p>
       </CardContent>
     </Card>
   );

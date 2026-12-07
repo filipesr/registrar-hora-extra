@@ -40,7 +40,7 @@ export const translations = {
     noRecordsYet: 'Nenhum registro adicionado ainda',
     entry: 'Início',
     exit: 'Fim',
-    extras: 'Extras',
+    extras: 'Horas',
     task: 'Tarefa',
     actions: 'Ações',
 
@@ -163,7 +163,7 @@ export const translations = {
     noRecordsYet: 'Ningún registro agregado todavía',
     entry: 'Inicio',
     exit: 'Fin',
-    extras: 'Extras',
+    extras: 'Horas',
     task: 'Tarea',
     actions: 'Acciones',
 

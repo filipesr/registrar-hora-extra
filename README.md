@@ -8,7 +8,10 @@ Sistema web para registro e controle de horas extras mensais, desenvolvido com N
 - ✅ Cálculo automático de horas (suporta eventos noturnos)
 - ✅ Ordenação automática por data
 - ✅ Validação de entrada de dados
-- ✅ Alerta quando horas extras excedem 4h em um único dia
+- ✅ Horas extras e horas noturnas (20h–6h) calculadas pela mesma regra da folha de pagamento (Paraguai), a partir do seu horário
+- ✅ Configurações (engrenagem): seu horário, feriados e dias com escala diferente — salvos só no navegador
+- ✅ Gráfico do mês por hora (cinza = trabalhado, laranja = hora extra, azul = noturno)
+- ✅ Alerta quando as horas extras calculadas do dia passam de 4h
 - ✅ Confirmação antes de remover registros
 - ✅ Resumo com total de horas e média por dia
 - ✅ Exportação para JSON (formato: ano_mes_nome.json)
@@ -144,3 +147,13 @@ Desenvolvido com Next.js, TypeScript e boas práticas de desenvolvimento.
 ## Licença
 
 ISC
+
+## Regras de horas (copiadas da folha)
+
+O cálculo de horas extras e noturnas usa os módulos da folha de pagamento (`../payroll2`), copiados para `lib/regras/` — não edite esses arquivos. Quando a regra mudar na folha, rode:
+
+```bash
+pnpm sync-regras   # ou: node scripts/sync-regras.mjs /caminho/do/payroll2
+pnpm test
+```
+

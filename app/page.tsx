@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Header } from '@/components/Header';
 import { OvertimeForm } from '@/components/OvertimeForm';
 import { OvertimeList } from '@/components/OvertimeList';
@@ -8,6 +8,17 @@ import { Summary } from '@/components/Summary';
 import { FileActions } from '@/components/FileActions';
 import { OvertimeData, OvertimeEntry, FormData } from '@/types/overtime';
 import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
+import { SettingsModal } from '@/components/SettingsModal';
+import { MonthChart } from '@/components/MonthChart';
+import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, type MonthSettings, type Schedule } from '@/lib/horas';
+import { loadMonth, loadSchedule, saveMonth, saveSchedule } from '@/lib/configuracoes';
+
+/** Month of the entries (earliest), or the current month without entries. */
+function periodOf(entries: OvertimeEntry[]): string {
+  if (entries.length) return [...entries].map((e) => e.date).sort()[0].slice(0, 7);
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
 
 function HomeContent() {
   const { t } = useLanguage();
@@ -73,6 +84,26 @@ function HomeContent() {
     localStorage.removeItem('overtime_entries');
   };
 
+  // The employee's schedule and the month settings (this browser only).
+  const [schedule, setSchedule] = useState<Schedule>(DEFAULT_SCHEDULE);
+  const [monthSettings, setMonthSettings] = useState<MonthSettings>({ holidays: [], shifts: [] });
+  const period = periodOf(entries);
+  useEffect(() => {
+    setSchedule(loadSchedule(localStorage));
+  }, []);
+  useEffect(() => {
+    setMonthSettings(loadMonth(localStorage, period));
+  }, [period]);
+  const handleSaveSettings = (nextSchedule: Schedule, nextMonth: MonthSettings) => {
+    setSchedule(nextSchedule);
+    setMonthSettings(nextMonth);
+    saveSchedule(localStorage, nextSchedule);
+    saveMonth(localStorage, period, nextMonth);
+  };
+  const month = useMemo(() => computeMonth(entries, schedule, monthSettings, period), [entries, schedule, monthSettings, period]);
+  const dayOvertime = (entry: OvertimeEntry) =>
+    dayOvertimeWith(entries, entry, schedule, entry.date.startsWith(`${period}-`) ? monthSettings : loadMonth(localStorage, entry.date.slice(0, 7)));
+
   const overtimeData: OvertimeData = {
     ...formData,
     entries,
@@ -82,13 +113,19 @@ function HomeContent() {
 
   return (
     <main className="container mx-auto px-4 py-8 max-w-7xl">
-      <Header formData={formData} onChange={setFormData} />
+      <Header
+        formData={formData}
+        onChange={setFormData}
+        settings={<SettingsModal schedule={schedule} month={monthSettings} period={period} onSave={handleSaveSettings} />}
+      />
 
-      <OvertimeForm onAdd={handleAddEntry} existingDates={existingDates} />
+      <OvertimeForm onAdd={handleAddEntry} existingDates={existingDates} dayOvertime={dayOvertime} />
 
-      <Summary entries={entries} />
+      <Summary entries={entries} totals={month.totals} />
 
       <OvertimeList entries={entries} onRemove={handleRemoveEntry} onClearAll={handleClearAll} />
+
+      <MonthChart chart={month.chart} />
 
       <FileActions data={overtimeData} />
 

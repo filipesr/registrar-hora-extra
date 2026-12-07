@@ -25,13 +25,15 @@ import { useLanguage } from '@/contexts/LanguageContext';
 interface OvertimeFormProps {
   onAdd: (entry: OvertimeEntry) => void;
   existingDates: string[];
+  /** The day's overtime by the payroll's rules if `entry` were added (hours). */
+  dayOvertime: (entry: OvertimeEntry) => number;
 }
 
 // Gerar arrays de horas e minutos
 const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
 
-export function OvertimeForm({ onAdd, existingDates }: OvertimeFormProps) {
+export function OvertimeForm({ onAdd, existingDates, dayOvertime }: OvertimeFormProps) {
   const { t } = useLanguage();
   const [date, setDate] = useState('');
   const [startHour, setStartHour] = useState('00');
@@ -42,6 +44,7 @@ export function OvertimeForm({ onAdd, existingDates }: OvertimeFormProps) {
   const [showAlert, setShowAlert] = useState(false);
   const [showDuplicateAlert, setShowDuplicateAlert] = useState(false);
   const [pendingEntry, setPendingEntry] = useState<OvertimeEntry | null>(null);
+  const [pendingOvertime, setPendingOvertime] = useState(0);
   const [error, setError] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -85,13 +88,16 @@ export function OvertimeForm({ onAdd, existingDates }: OvertimeFormProps) {
     // Verifica se é data duplicada
     if (existingDates.includes(date)) {
       setPendingEntry(entry);
+      setPendingOvertime(dayOvertime(entry));
       setShowDuplicateAlert(true);
       return;
     }
 
-    // Verifica se excede 4 horas
-    if (exceedsHourLimit(overtimeHours)) {
+    // Verifica se o dia passa de 4 horas extras (regra da folha)
+    const dayExtra = dayOvertime(entry);
+    if (exceedsHourLimit(dayExtra)) {
       setPendingEntry(entry);
+      setPendingOvertime(dayExtra);
       setShowAlert(true);
     } else {
       addEntry(entry);
@@ -124,7 +130,7 @@ export function OvertimeForm({ onAdd, existingDates }: OvertimeFormProps) {
   const handleConfirmDuplicate = () => {
     if (pendingEntry) {
       // Se também excede 4 horas, mostra o alerta de high hours
-      if (exceedsHourLimit(pendingEntry.hours)) {
+      if (exceedsHourLimit(pendingOvertime)) {
         setShowDuplicateAlert(false);
         setShowAlert(true);
       } else {
@@ -268,7 +274,7 @@ export function OvertimeForm({ onAdd, existingDates }: OvertimeFormProps) {
               {t('attentionHighHours')}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t('recordContains')} <strong>{pendingEntry && formatHours(pendingEntry.hours)}</strong> {t('ofOvertime')}
+              {t('recordContains')} <strong>{pendingEntry && formatHours(pendingOvertime)}</strong> {t('ofOvertime')}
               <br />
               <br />
               {t('confirmRecord')}
