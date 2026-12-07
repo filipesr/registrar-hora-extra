@@ -72,3 +72,17 @@ export function loadGaps(storage: StorageLike): GapDecisions {
 export function saveGaps(storage: StorageLike, gaps: GapDecisions): void {
   write(storage, GAPS_KEY, gaps);
 }
+
+const NO_STORAGE: StorageLike = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+
+/**
+ * The browser's localStorage, or an empty one where there is none (the server prerender of the page,
+ * where reading the `localStorage` global throws). Safe to call during render.
+ */
+export function browserStorage(): StorageLike {
+  try {
+    return typeof globalThis.localStorage === "undefined" || globalThis.localStorage === null ? NO_STORAGE : globalThis.localStorage;
+  } catch {
+    return NO_STORAGE;
+  }
+}

@@ -11,7 +11,7 @@ import { LanguageProvider, useLanguage } from '@/contexts/LanguageContext';
 import { SettingsModal } from '@/components/SettingsModal';
 import { MonthChart } from '@/components/MonthChart';
 import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, type GapDecisions, type MonthSettings, type Schedule } from '@/lib/horas';
-import { loadGaps, loadMonth, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from '@/lib/configuracoes';
+import { browserStorage, loadGaps, loadMonth, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from '@/lib/configuracoes';
 
 /** Month of the entries (earliest), or the current month without entries. */
 function periodOf(entries: OvertimeEntry[]): string {
@@ -109,7 +109,8 @@ function HomeContent() {
     saveMonth(localStorage, period, nextMonth);
   };
   // Entries can touch other months: their saved settings apply too (the modal edits `period`'s month).
-  const otherMonths = (list: OvertimeEntry[]) => loadMonths(localStorage, list.map((e) => e.date.slice(0, 7)).filter((p) => p !== period));
+  // Runs during render (also in the server prerender): browserStorage() is empty there.
+  const otherMonths = (list: OvertimeEntry[]) => loadMonths(browserStorage(), list.map((e) => e.date.slice(0, 7)).filter((p) => p !== period));
   const settingsFor = (list: OvertimeEntry[]): MonthSettings => {
     const others = otherMonths(list);
     return { holidays: [...monthSettings.holidays, ...others.holidays], shifts: [...monthSettings.shifts, ...others.shifts] };

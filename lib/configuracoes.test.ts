@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCHEDULE } from "./horas";
-import { loadGaps, loadMonth, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from "./configuracoes";
+import { browserStorage, loadGaps, loadMonth, loadMonths, loadSchedule, saveGaps, saveMonth, saveSchedule } from "./configuracoes";
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -53,5 +53,19 @@ describe("configurações no navegador", () => {
     s.setItem("overtime_gaps", JSON.stringify({ "a>b": "x", "c>d": "pause" }));
     expect(loadGaps(s)).toEqual({ "c>d": "pause" });
     expect(loadGaps(broken)).toEqual({});
+  });
+
+  it("browserStorage works without a browser (server prerender): empty, never throws", () => {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", { value: undefined, configurable: true });
+    try {
+      const s = browserStorage();
+      expect(s.getItem("overtime_schedule")).toBeNull();
+      expect(loadMonths(s, ["2026-11"])).toEqual({ holidays: [], shifts: [] });
+      expect(() => s.setItem("k", "v")).not.toThrow();
+    } finally {
+      if (saved) Object.defineProperty(globalThis, "localStorage", saved);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
   });
 });
