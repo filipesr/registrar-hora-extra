@@ -111,9 +111,12 @@ describe("computeMonth (mesma regra da folha)", () => {
   });
 
   describe("window: 15th of the previous month to the end of the reference month", () => {
-    it("reference = month of the latest entry, or today's month without entries", () => {
-      expect(windowOf([e("2026-10-20", "17:00", "18:00"), e("2026-11-03", "17:00", "18:00")], new Date(2026, 0, 5))).toEqual({ from: "2026-10-15", to: "2026-11-30", period: "2026-11" });
+    it("reference = the current month (entries of earlier months do not move it back)", () => {
+      expect(windowOf([e("2026-10-20", "17:00", "18:00"), e("2026-11-03", "17:00", "18:00")], new Date(2026, 11, 7))).toEqual({ from: "2026-11-15", to: "2026-12-31", period: "2026-12" });
       expect(windowOf([], new Date(2026, 0, 5))).toEqual({ from: "2025-12-15", to: "2026-01-31", period: "2026-01" });
+    });
+    it("an entry dated in a later month moves the reference forward", () => {
+      expect(windowOf([e("2027-01-02", "17:00", "18:00")], new Date(2026, 11, 7))).toEqual({ from: "2026-12-15", to: "2027-01-31", period: "2027-01" });
     });
     it("the chart covers the window, with the presumed schedule on both months' days", () => {
       const r = computeMonth([e("2026-10-20", "17:00", "20:00")], DEFAULT_SCHEDULE, none, "2026-11", {}, { from: "2026-10-15", to: "2026-11-30" });

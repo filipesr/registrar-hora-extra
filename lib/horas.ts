@@ -91,12 +91,13 @@ const toDate = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2
 
 /**
  * The period the employee reports (overtime is sent until the 20th and paid the next month): from the
- * 15th of the previous month to the end of the reference month — the month of the latest entry, or
- * `today`'s month without entries. `period` = the reference month.
+ * 15th of the previous month to the end of the reference month — the current month (`today`), or the
+ * month of an entry dated later. `period` = the reference month.
  */
 export function windowOf(entries: Pick<OvertimeEntry, "date">[], today: Date = new Date()): { from: string; to: string; period: string } {
   const latest = entries.map((e) => e.date).sort().at(-1);
-  const ref = latest ? parseDay(latest) : today;
+  const todayIso = toDate(today);
+  const ref = latest && latest.slice(0, 7) > todayIso.slice(0, 7) ? parseDay(latest) : today;
   const period = `${ref.getFullYear()}-${pad2(ref.getMonth() + 1)}`;
   const from = toDate(new Date(ref.getFullYear(), ref.getMonth() - 1, 15));
   return { from, to: `${period}-${pad2(lastDay(period))}`, period };
