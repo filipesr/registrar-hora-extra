@@ -62,7 +62,7 @@ describe("computeMonth (mesma regra da folha)", () => {
 
   it("dayOvertimeWith: the day's computed overtime with the new entry (form warning)", () => {
     const morning = e("2026-11-03", "08:00", "12:00");
-    expect(dayOvertimeWith([morning], e("2026-11-03", "13:00", "22:00"), DEFAULT_SCHEDULE, none)).toBe(4);
+    expect(dayOvertimeWith([morning], e("2026-11-03", "13:00", "21:00"), DEFAULT_SCHEDULE, none)).toBe(4);
     expect(dayOvertimeWith([], e("2026-11-04", "17:00", "22:00"), DEFAULT_SCHEDULE, none)).toBe(5);
   });
 });
