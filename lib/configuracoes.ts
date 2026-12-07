@@ -1,0 +1,55 @@
+/**
+ * The employee's schedule and the month settings, kept in this browser only. Reads fall back to the
+ * defaults on missing, invalid or blocked storage; writes never throw.
+ */
+import { DEFAULT_SCHEDULE, type MonthSettings, type Schedule, type WorkTime } from "./horas";
+
+export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+const SCHEDULE_KEY = "overtime_schedule";
+const monthKey = (period: string) => `overtime_month_${period}`;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const isTime = (t: unknown): t is WorkTime =>
+  !!t && typeof t === "object" && TIME.test((t as WorkTime).start) && TIME.test((t as WorkTime).end) && (t as WorkTime).start !== (t as WorkTime).end;
+
+function read(storage: StorageLike, key: string): unknown {
+  try {
+    const raw = storage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(storage: StorageLike, key: string, value: unknown): void {
+  try {
+    storage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Private window or blocked storage: the settings last until the page closes.
+  }
+}
+
+export function loadSchedule(storage: StorageLike): Schedule {
+  const v = read(storage, SCHEDULE_KEY) as Partial<Schedule> | null;
+  if (!v || !isTime(v.weekday) || !(v.saturday === null || isTime(v.saturday))) return DEFAULT_SCHEDULE;
+  return { weekday: { start: v.weekday.start, end: v.weekday.end }, saturday: v.saturday ? { start: v.saturday.start, end: v.saturday.end } : null };
+}
+
+export function saveSchedule(storage: StorageLike, schedule: Schedule): void {
+  write(storage, SCHEDULE_KEY, schedule);
+}
+
+export function loadMonth(storage: StorageLike, period: string): MonthSettings {
+  const v = read(storage, monthKey(period)) as Partial<MonthSettings> | null;
+  const own = (d: unknown): d is string => typeof d === "string" && DATE.test(d) && d.startsWith(`${period}-`);
+  return {
+    holidays: Array.isArray(v?.holidays) ? v.holidays.filter(own) : [],
+    shifts: Array.isArray(v?.shifts) ? v.shifts.filter((s) => own(s?.date) && isTime(s)).map((s) => ({ date: s.date, start: s.start, end: s.end })) : [],
+  };
+}
+
+export function saveMonth(storage: StorageLike, period: string, month: MonthSettings): void {
+  write(storage, monthKey(period), month);
+}
