@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import type { OvertimeEntry } from "@/types/overtime";
+import { computeMonth, dayOvertimeWith, DEFAULT_SCHEDULE, type MonthSettings } from "./horas";
+
+// Invented data only. November 2026: Mon 02, Tue 03, Wed 04, Thu 19, Fri 27, Sat 21/28, Sun 29.
+const P = "2026-11";
+const none: MonthSettings = { holidays: [], shifts: [] };
+let n = 0;
+const e = (date: string, startTime: string, endTime: string): OvertimeEntry => ({ id: `r${++n}`, date, startTime, endTime, hours: 0, description: "" });
+const run = (entries: OvertimeEntry[], month: MonthSettings = none) => computeMonth(entries, DEFAULT_SCHEDULE, month, P);
+const day = (r: ReturnType<typeof run>, date: string) => r.days.get(date) ?? { extra: 0, night: 0 };
+const col = (r: ReturnType<typeof run>, date: string) => r.chart.columns.find((c) => c.date === date)!;
+
+describe("computeMonth (mesma regra da folha)", () => {
+  it("normal day: no overtime", () => {
+    const r = run([e("2026-11-03", "08:00", "12:00"), e("2026-11-03", "13:00", "17:00")]);
+    expect(r.totals).toEqual({ registered: 8, extra: 0, night: 0 });
+  });
+  it("early arrival: the paid window starts at the entry (1:30 h extra)", () => {
+    expect(run([e("2026-11-03", "07:45", "12:00"), e("2026-11-03", "13:00", "18:15")]).totals.extra).toBe(1.5);
+  });
+  it("overtime only after the schedule: all of it, and the schedule is presumed", () => {
+    const r = run([e("2026-11-04", "17:00", "20:00")]);
+    expect(day(r, "2026-11-04")).toEqual({ extra: 3, night: 0 });
+    expect(col(r, "2026-11-04").worked).toEqual([[480, 1020], [1020, 1200]]);
+  });
+  it("shift 07–19 with entry 16–19: 3 h extra, presumed 07–16", () => {
+    const r = run([e("2026-11-19", "16:00", "19:00")], { holidays: [], shifts: [{ date: "2026-11-19", start: "07:00", end: "19:00" }] });
+    expect(day(r, "2026-11-19").extra).toBe(3);
+    expect(col(r, "2026-11-19").worked[0]).toEqual([420, 960]);
+    expect(r.chart.startHour).toBe(7);
+  });
+  it("Saturday shift 07–19 with entry 14–19: 5 h extra", () => {
+    const r = run([e("2026-11-21", "14:00", "19:00")], { holidays: [], shifts: [{ date: "2026-11-21", start: "07:00", end: "19:00" }] });
+    expect(day(r, "2026-11-21").extra).toBe(5);
+  });
+  it("Sunday and a marked holiday: all overtime", () => {
+    const r = run([e("2026-11-29", "10:00", "14:00"), e("2026-11-11", "08:00", "17:00")], { holidays: ["2026-11-11"], shifts: [] });
+    expect(day(r, "2026-11-29").extra).toBe(4);
+    expect(day(r, "2026-11-11").extra).toBe(9);
+    expect(col(r, "2026-11-11").free).toBe(true);
+  });
+  it("Black Friday 13:00–02:00 stays in its own column up to 26 h", () => {
+    const r = run([e("2026-11-27", "08:00", "12:00"), e("2026-11-27", "13:00", "02:00")]);
+    expect(day(r, "2026-11-27")).toEqual({ extra: 9, night: 6 });
+    expect(col(r, "2026-11-27").worked.at(-1)).toEqual([780, 1560]);
+    expect(col(r, "2026-11-28").extra).toEqual([]);
+    expect(r.chart.endHour).toBe(26);
+  });
+  it("night by the clock: 13:30–21:00 has 1 h of night", () => {
+    expect(day(run([e("2026-11-03", "13:30", "21:00")]), "2026-11-03").night).toBe(1);
+  });
+  it("no entries: zeros, every day of the month, axis on the schedule", () => {
+    const r = run([]);
+    expect(r.totals).toEqual({ registered: 0, extra: 0, night: 0 });
+    expect(r.chart.columns).toHaveLength(30);
+    expect(r.chart.startHour).toBe(8);
+    expect(r.chart.endHour).toBe(17);
+    expect(col(r, "2026-11-02").worked).toEqual([[480, 1020]]);
+    expect(col(r, "2026-11-01").free).toBe(true);
+  });
+
+  it("dayOvertimeWith: the day's computed overtime with the new entry (form warning)", () => {
+    const morning = e("2026-11-03", "08:00", "12:00");
+    expect(dayOvertimeWith([morning], e("2026-11-03", "13:00", "22:00"), DEFAULT_SCHEDULE, none)).toBe(4);
+    expect(dayOvertimeWith([], e("2026-11-04", "17:00", "22:00"), DEFAULT_SCHEDULE, none)).toBe(5);
+  });
+});

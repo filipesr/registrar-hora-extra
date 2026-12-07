@@ -1,0 +1,153 @@
+/**
+ * The month's overtime and night hours by the payroll's own rules (lib/regras, copied from payroll2),
+ * from the schedule the employee entered and the month settings (holidays, days with another shift).
+ * Paraguay only. Pure: no storage, no UI.
+ */
+import type { OvertimeEntry } from "@/types/overtime";
+import { attendanceIntervals, type Iv } from "./regras/attendance/grid";
+import type { BaseSchedule, Holiday, OvertimeFile, ScheduleEntry } from "./regras/domain/types";
+import { explainOvertimeFiles } from "./regras/overtime/payroll";
+import { dayPlansRange, effectiveRecords, planRange, resolveEmployee } from "./regras/schedule/resolve";
+
+export interface WorkTime {
+  /** 'HH:MM' */
+  start: string;
+  end: string;
+}
+
+/** The employee's usual schedule; `saturday: null` = no work on Saturdays. */
+export interface Schedule {
+  weekday: WorkTime;
+  saturday: WorkTime | null;
+}
+
+/** Settings of one month: holidays and days with another shift (an event). */
+export interface MonthSettings {
+  /** 'YYYY-MM-DD' */
+  holidays: string[];
+  shifts: { date: string; start: string; end: string }[];
+}
+
+export const DEFAULT_SCHEDULE: Schedule = { weekday: { start: "08:00", end: "17:00" }, saturday: { start: "08:00", end: "15:00" } };
+
+/** Paraguay: night from 20:00 to 06:00 (by the clock). */
+export const NIGHT = { start: 20, end: 6 };
+
+export interface ChartColumn {
+  date: string;
+  /** 0 = Sunday. */
+  weekday: number;
+  /** Sunday, holiday or day off. */
+  free: boolean;
+  /** Minutes from the column day's 00:00 (may pass 1440); worked includes the presumed jornada. */
+  worked: [number, number][];
+  extra: [number, number][];
+  night: [number, number][];
+}
+
+export interface MonthResult {
+  /** Hours. `registered` = sum of the entries as typed. */
+  totals: { registered: number; extra: number; night: number };
+  /** Hours by the date the jornada started. */
+  days: Map<string, { extra: number; night: number }>;
+  chart: { startHour: number; endHour: number; columns: ChartColumn[] };
+}
+
+const toMin = (hm: string) => {
+  const [h, m] = hm.split(":").map(Number);
+  return h * 60 + m;
+};
+const span = (t: WorkTime) => {
+  let d = toMin(t.end) - toMin(t.start);
+  if (d <= 0) d += 1440;
+  return d / 60;
+};
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const lastDay = (period: string) => {
+  const [y, m] = period.split("-").map(Number);
+  return new Date(y, m, 0).getDate();
+};
+const round2 = (h: number) => Math.round(h * 100) / 100;
+
+export function computeMonth(entries: OvertimeEntry[], schedule: Schedule, month: MonthSettings, period: string): MonthResult {
+  const file: OvertimeFile = {
+    fileName: "registro",
+    name: "",
+    cpf: "",
+    entries: entries.map((x) => ({ id: x.id, date: x.date, startTime: x.startTime, endTime: x.endTime, hours: span({ start: x.startTime, end: x.endTime }), description: x.description })),
+  };
+  const records = effectiveRecords([file], undefined);
+  const { from, to } = planRange(period, records);
+  const base: BaseSchedule = {
+    weekday: { ...schedule.weekday, hours: span(schedule.weekday) },
+    saturday: schedule.saturday ? { ...schedule.saturday, hours: span(schedule.saturday) } : { start: "", end: "", hours: 0 },
+  };
+  const shiftEntries: ScheduleEntry[] = month.shifts.map((s) => ({ employeeId: "eu", date: s.date, kind: "shift", start: s.start, end: s.end }));
+  const holidays: Holiday[] = month.holidays.map((date) => ({ date, name: "" }));
+  const holidayDates = month.holidays;
+  const days = dayPlansRange(from, to, base, shiftEntries, holidays, "eu");
+  const res = resolveEmployee({ period, records, days, gapDecisions: {}, partOfDay: [], holidayDates });
+  let segments = null;
+  try {
+    segments = explainOvertimeFiles([{ fileName: "registro", entries: res.entries }], { regime: "Paraguay", salary: 1, currency: "PYG", holidays: holidayDates, mode: "overtime_only" }).segments;
+  } catch {
+    // Unreadable entries: worked time only (no overtime/night) — the form validates the times.
+  }
+  const iv = attendanceIntervals({ period, res, segments, night: NIGHT, holidayDates });
+
+  const daysOut = new Map<string, { extra: number; night: number }>();
+  let extra = 0;
+  let night = 0;
+  for (const [date, t] of iv.totals) {
+    if (!t.extra && !t.night) continue;
+    daysOut.set(date, { extra: round2(t.extra / 60), night: round2(t.night / 60) });
+    extra += t.extra;
+    night += t.night;
+  }
+
+  const plans = new Map(days.map((d) => [d.date, d]));
+  const columns: ChartColumn[] = [];
+  for (let d = 1; d <= lastDay(period); d++) {
+    const date = `${period}-${pad2(d)}`;
+    const [y, m] = period.split("-").map(Number);
+    const day0 = new Date(y, m - 1, d).getTime();
+    const rel = (ivs: Iv[]) => ivs.map(([a, b]): [number, number] => [Math.round((a - day0) / 60_000), Math.round((b - day0) / 60_000)]).sort((p, q) => p[0] - q[0]);
+    const di = iv.byDate.get(date);
+    const kind = plans.get(date)?.kind;
+    const weekday = new Date(y, m - 1, d).getDay();
+    columns.push({
+      date,
+      weekday,
+      free: kind === "sunday" || kind === "holiday" || kind === "off" || (!kind && weekday === 0),
+      worked: rel([...(di?.presumed ?? []), ...(di?.worked ?? [])]),
+      extra: rel(di?.extra ?? []),
+      night: rel(di?.night ?? []),
+    });
+  }
+  // Axis: from the schedule's start to its end, widened to cover every shift and entry of the month.
+  const starts = [toMin(schedule.weekday.start), ...(schedule.saturday ? [toMin(schedule.saturday.start)] : [])];
+  const ends = [toMin(schedule.weekday.start) + span(schedule.weekday) * 60, ...(schedule.saturday ? [toMin(schedule.saturday.start) + span(schedule.saturday) * 60] : [])];
+  for (const c of columns) for (const [a, b] of c.worked) {
+    starts.push(a);
+    ends.push(b);
+  }
+  for (const s of month.shifts) {
+    starts.push(toMin(s.start));
+    ends.push(toMin(s.start) + span(s) * 60);
+  }
+  const startHour = Math.floor(Math.min(...starts) / 60);
+  const endHour = Math.ceil(Math.max(...ends) / 60);
+
+  return {
+    totals: { registered: round2(file.entries.reduce((s, x) => s + x.hours, 0)), extra: round2(extra / 60), night: round2(night / 60) },
+    days: daysOut,
+    chart: { startHour, endHour, columns },
+  };
+}
+
+/** Overtime hours of the day `date` would have with `extraEntry` added (the form's > 4 h warning). */
+export function dayOvertimeWith(entries: OvertimeEntry[], extraEntry: OvertimeEntry, schedule: Schedule, month: MonthSettings): number {
+  const period = extraEntry.date.slice(0, 7);
+  return computeMonth([...entries, extraEntry], schedule, month, period).days.get(extraEntry.date)?.extra ?? 0;
+}
+
