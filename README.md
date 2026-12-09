@@ -1,162 +1,90 @@
-# Sistema de Registro de Horas Extras
+# Registrar Hora Extra
 
-Sistema web para registro e controle de horas extras mensais, desenvolvido com Next.js 14, TypeScript, Tailwind CSS e Shadcn/ui.
+App web para o colaborador registrar suas horas extras do mês e entregar um arquivo JSON ao RH, com as horas extras e noturnas calculadas pela mesma regra da folha de pagamento.
 
-![Screenshot — Sistema de Registro de Horas Extras](screenshot.png)
+**Demo:** https://registrar-hora-extra.vercel.app
+
+![Screenshot — Registrar Hora Extra](screenshot.png)
+
+## O que é
+
+Cada colaborador anota dia, entrada, saída e o que fez; o app calcula as horas extras (HE) e o adicional noturno (AN, 20h–6h) a partir do horário de trabalho dele e gera um arquivo `ano_mes_nome.json` para entregar. Tudo roda no navegador: não há backend, e os dados ficam no `localStorage`.
+
+O não óbvio é que o cálculo não é uma conta própria: os módulos puros de regra de horas da folha de pagamento ([payroll2](https://github.com/filipesr/payroll2), regra do Paraguai) são copiados para `lib/regras/` por um script, para que o valor que o colaborador vê seja o mesmo que a folha vai pagar.
 
 ## Funcionalidades
 
-- ✅ Registro de horas extras por dia do mês
-- ✅ Cálculo automático de horas (suporta eventos noturnos)
-- ✅ Ordenação automática por data
-- ✅ Validação de entrada de dados
-- ✅ Horas extras e horas noturnas (20h–6h) calculadas pela mesma regra da folha de pagamento (Paraguai), a partir do seu horário
-- ✅ Colunas HE e AN em cada registro (somam o resumo). Registros lineares; intervalo de até 2h entre registros é pausa, de 8h ou mais é nova jornada, e entre 2h e 8h o app pergunta na própria linha
-- ✅ Configurações (engrenagem): seu horário, feriados e dias com escala diferente do período (dia 15 do mês anterior ao fim do mês atual) — salvos só no navegador
-- ✅ Gráfico do período por hora (cinza = trabalhado, laranja = hora extra, azul = noturno; hora menor embaixo) — opcional, ativado em "Mostrar gráfico do período" nas configurações
-- ✅ Alerta quando as horas extras calculadas do dia passam de 4h
-- ✅ Confirmação antes de remover registros
-- ✅ Resumo com total de horas e média por dia
-- ✅ Exportação para JSON (formato: ano_mes_nome.json)
-- ✅ Importação de dados a partir de arquivo JSON
-- ✅ Design moderno e responsivo
-- ✅ Interface intuitiva e agradável
+- Registro por data com entrada, saída e descrição; eventos que atravessam a meia-noite são detectados.
+- Colunas HE e AN em cada registro, somadas no resumo (registros, horas registradas, horas extras pela regra e horas noturnas).
+- Registros lineares: intervalo de até 2h entre registros é pausa, de 8h ou mais é nova jornada, e entre 2h e 8h o app pergunta na própria linha.
+- Configurações (engrenagem): horário de trabalho (padrão 08:00–17:00 em dias úteis e 08:00–15:00 no sábado), feriados e dias com escala diferente no período (dia 15 do mês anterior ao fim do mês atual), salvos só no navegador.
+- Gráfico do período por hora (cinza = trabalhado, laranja = hora extra, azul = noturno), opcional nas configurações.
+- Confirmações para dia repetido, para dia com mais de 4h extras e antes de remover registros.
+- Exportação e importação de JSON.
+- Interface em português e espanhol, com modal de ajuda.
+- Página `/admin`: carrega um JSON entregue, permite editar as linhas, salvar e imprimir.
 
-## Tecnologias Utilizadas
+## Stack
 
-- **Next.js 16** - Framework React com App Router
-- **TypeScript** - Tipagem estática
-- **Tailwind CSS** - Estilização utilitária
-- **Shadcn/ui** - Componentes UI modernos
-- **Radix UI** - Primitivos de UI acessíveis
-- **Lucide React** - Ícones modernos
+| Camada | Tecnologia |
+| --- | --- |
+| Framework | Next.js 15 (App Router, Turbopack no dev), React 19 |
+| Linguagem | TypeScript 5 |
+| UI | Tailwind CSS 3, shadcn/ui (Radix), lucide-react |
+| Testes | Vitest 3 |
 
-## Estrutura do Projeto
+## Estrutura do projeto
 
 ```
-registrar-hora-extra/
-├── app/
-│   ├── layout.tsx          # Layout principal
-│   ├── page.tsx            # Página principal
-│   └── globals.css         # Estilos globais
-├── components/
-│   ├── ui/                 # Componentes base do Shadcn/ui
-│   ├── Header.tsx          # Formulário de dados pessoais
-│   ├── OvertimeForm.tsx    # Formulário de adicionar registro
-│   ├── OvertimeList.tsx    # Lista de registros
-│   ├── OvertimeItem.tsx    # Item individual da lista
-│   ├── Summary.tsx         # Resumo de horas totais
-│   └── FileActions.tsx     # Ações de salvar/carregar
-├── types/
-│   └── overtime.ts         # Tipos TypeScript
-├── utils/
-│   ├── calculations.ts     # Funções de cálculo
-│   └── fileHandlers.ts     # Funções de arquivo
-└── lib/
-    └── utils.ts            # Utilitários gerais
+app/
+  page.tsx            registro do colaborador
+  admin/page.tsx      revisão, edição e impressão de um JSON entregue
+components/           formulário, lista, resumo, gráfico, configurações, ajuda, ui/ (shadcn)
+contexts/             idioma (pt/es)
+lib/
+  horas.ts            monta o mês e aplica as regras ao horário do colaborador
+  configuracoes.ts    horário e ajustes do mês no navegador
+  regras/             cópia das regras da folha (payroll2) — não editar
+utils/                cálculos auxiliares, arquivos JSON e traduções
+scripts/              sync-regras.mjs
+docs/superpowers/     especificação e plano da integração com as regras da folha
 ```
 
-## Como Usar
+## Rodando localmente
 
-### Instalação
+Pré-requisitos: Node.js e pnpm.
 
 ```bash
-# Instalar dependências
-npm install
+pnpm install
+pnpm dev     # http://localhost:3000
 ```
 
-### Desenvolvimento
+Não há variáveis de ambiente.
 
-```bash
-# Executar servidor de desenvolvimento
-npm run dev
-```
+## Scripts
 
-Acesse [http://localhost:3000](http://localhost:3000) no navegador.
+| Comando | O que faz |
+| --- | --- |
+| `pnpm dev` | Servidor de desenvolvimento com Turbopack |
+| `pnpm build` / `pnpm start` | Build e servidor de produção |
+| `pnpm lint` | ESLint |
+| `pnpm test` | Testes com Vitest |
+| `pnpm sync-regras [caminho/do/payroll2]` | Copia as regras de horas do payroll2 para `lib/regras/` (padrão `../payroll2` ou `PAYROLL2_DIR`) |
 
-### Build para Produção
+### Regras de horas (copiadas da folha)
 
-```bash
-# Gerar build de produção
-npm run build
-
-# Executar build de produção
-npm start
-```
-
-## Instruções de Uso
-
-### 1. Preencher Dados Pessoais (Obrigatório)
-- Nome
-- CI/CPF
-- Mês
-- Ano
-
-### 2. Adicionar Registros de Horas Extras
-- **Dia**: 1-31
-- **Hora Entrada**: Formato HH:MM
-- **Hora Saída**: Formato HH:MM
-
-**Importante**:
-- O sistema calcula automaticamente a diferença entre hora de saída e entrada
-- Para eventos noturnos (ex: 22:00 até 02:00), o sistema detecta automaticamente e calcula corretamente
-- Se as horas extras excederem 4h em um único dia, aparecerá um alerta de confirmação
-
-### 3. Visualizar Resumo
-- Total de registros do mês
-- Total de horas extras acumuladas
-- Média de horas extras por dia
-
-### 4. Gerenciar Registros
-- Registros são ordenados automaticamente por dia
-- Clique em "Remover" para excluir um registro (com confirmação)
-- Não é possível adicionar dois registros para o mesmo dia
-
-### 5. Exportar/Importar Dados
-
-**Exportar (Salvar JSON)**:
-- Preencha todos os campos obrigatórios (nome, CI/CPF, mês, ano)
-- Clique em "Salvar JSON"
-- O arquivo será baixado com nome: `ano_mes_nome.json`
-
-**Importar (Carregar JSON)**:
-- Clique em "Carregar JSON"
-- Selecione um arquivo JSON previamente exportado
-- Os dados serão carregados automaticamente
-
-## Cálculo de Horas
-
-O sistema calcula as horas extras da seguinte forma:
-
-- **Evento diurno**: Se hora de saída > hora de entrada
-  - Exemplo: 08:00 até 12:00 = 4 horas extras
-
-- **Evento noturno**: Se hora de saída < hora de entrada (atravessa meia-noite)
-  - Exemplo: 22:00 até 02:00 = 4 horas extras
-  - O sistema adiciona 24h automaticamente ao cálculo
-
-## Validações
-
-- ✅ Nome, CI/CPF, mês e ano são obrigatórios para salvar
-- ✅ Dia deve estar entre 1 e 31
-- ✅ Formato de hora deve ser HH:MM
-- ✅ Não permite registros duplicados no mesmo dia
-- ✅ Alerta quando horas extras > 4h em um dia
-
-## Autor
-
-Desenvolvido com Next.js, TypeScript e boas práticas de desenvolvimento.
-
-## Licença
-
-ISC
-
-## Regras de horas (copiadas da folha)
-
-O cálculo de horas extras e noturnas usa os módulos da folha de pagamento (`../payroll2`), copiados para `lib/regras/` — não edite esses arquivos. Quando a regra mudar na folha, rode:
+Os arquivos de `lib/regras/` não devem ser editados à mão. Quando a regra mudar na folha:
 
 ```bash
 pnpm sync-regras   # ou: node scripts/sync-regras.mjs /caminho/do/payroll2
 pnpm test
 ```
 
+## Testes
+
+Vitest cobre a montagem do mês (`lib/horas.test.ts`), a leitura e gravação das configurações (`lib/configuracoes.test.ts`) e a cópia das regras (`lib/regras/regras.test.ts`).
+
+## Documentação
+
+- [docs/superpowers/specs/2026-12-07-regras-da-folha-design.md](docs/superpowers/specs/2026-12-07-regras-da-folha-design.md) — design da integração com as regras da folha
+- [docs/superpowers/plans/2026-12-07-regras-da-folha.md](docs/superpowers/plans/2026-12-07-regras-da-folha.md) — plano de implementação
