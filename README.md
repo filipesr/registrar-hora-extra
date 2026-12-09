@@ -2,6 +2,8 @@
 
 Sistema web para registro e controle de horas extras mensais, desenvolvido com Next.js 14, TypeScript, Tailwind CSS e Shadcn/ui.
 
+![Screenshot — Sistema de Registro de Horas Extras](screenshot.png)
+
 ## Funcionalidades
 
 - ✅ Registro de horas extras por dia do mês
